@@ -8,14 +8,18 @@ namespace File_Upload_API.Controllers
     public class FilesController : ControllerBase
     {
         private readonly BlobStorageService _blobStorageService;
+        private readonly QueueStorageService _queueStorageService;
 
-        public FilesController(BlobStorageService blobStorageService)
+        public FilesController(
+            BlobStorageService blobStorageService,
+            QueueStorageService queueStorageService)
         {
             _blobStorageService = blobStorageService;
+            _queueStorageService = queueStorageService;
         }
 
         [HttpPost("upload")]
-        [RequestSizeLimit(100 * 1024 * 1024)] // 100 MB
+        [RequestSizeLimit(100 * 1024 * 1024)]
         public async Task<IActionResult> Upload(
             IFormFile file,
             CancellationToken cancellationToken)
@@ -30,6 +34,20 @@ namespace File_Upload_API.Controllers
 
             var blobUrl = await _blobStorageService.UploadAsync(
                 file,
+                cancellationToken);
+
+            var blobName = Path.GetFileName(new Uri(blobUrl).AbsolutePath);
+
+            var message = new
+            {
+                BlobName = blobName,
+                ContainerName = "documents",
+                ContentType = file.ContentType,
+                Size = file.Length
+            };
+
+            await _queueStorageService.SendMessageAsync(
+                message,
                 cancellationToken);
 
             return Ok(new
